@@ -1,3 +1,8 @@
+> [!NOTE]
+> **About this fork:** This is a personal fork of NewPipe maintained by `ogemini-coder` to develop and test a fix for YouTube HTTP 403 playback errors caused by IP-bound or expired stream URLs (for example, when switching between Wi-Fi and mobile data or resuming a paused stream).
+>
+> **Looking for the official NewPipe app?** Please go to the upstream repository at **[TeamNewPipe/NewPipe](https://github.com/TeamNewPipe/NewPipe)** or **[newpipe.net](https://newpipe.net)** for official releases, documentation, and issue reporting.
+
 <p align="center"><a href="https://newpipe.net"><img src="/assets/new_pipe_icon_5.png" width="150"></a></p> 
 <h2 align="center"><b>NewPipe</b></h2>
 <h4 align="center">A libre lightweight streaming front-end for Android.</h4>
