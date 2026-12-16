@@ -105,6 +105,7 @@ import org.schabi.newpipe.player.helper.PlayerHelper;
 import org.schabi.newpipe.player.mediaitem.MediaItemTag;
 import org.schabi.newpipe.player.mediasession.MediaSessionPlayerUi;
 import org.schabi.newpipe.player.notification.NotificationPlayerUi;
+import org.schabi.newpipe.player.playback.Http403RecoveryHelper;
 import org.schabi.newpipe.player.playback.MediaSourceManager;
 import org.schabi.newpipe.player.playback.PlaybackListener;
 import org.schabi.newpipe.player.playqueue.PlayQueue;
@@ -121,6 +122,7 @@ import org.schabi.newpipe.player.ui.PopupPlayerUi;
 import org.schabi.newpipe.player.ui.VideoPlayerUi;
 import org.schabi.newpipe.util.DependentPreferenceHelper;
 import org.schabi.newpipe.util.ExtractorHelper;
+import org.schabi.newpipe.util.InfoCache;
 import org.schabi.newpipe.util.ListHelper;
 import org.schabi.newpipe.util.NavigationHelper;
 import org.schabi.newpipe.util.SerializedCache;
@@ -238,6 +240,9 @@ public final class Player implements PlaybackListener, Listener {
      */
     private boolean isAudioOnly = false;
     private boolean isPrepared = false;
+    @NonNull
+    private final Http403RecoveryHelper.RecoveryTracker http403RecoveryTracker =
+            new Http403RecoveryHelper.RecoveryTracker();
 
     /*//////////////////////////////////////////////////////////////////////////
     // UIs, listeners and disposables
@@ -1099,6 +1104,7 @@ public final class Player implements PlaybackListener, Listener {
                 }
                 break;
             case com.google.android.exoplayer2.Player.STATE_READY: //3
+                http403RecoveryTracker.reset();
                 if (!isPrepared) {
                     isPrepared = true;
                     onPrepared(playWhenReady);
@@ -1567,8 +1573,30 @@ public final class Player implements PlaybackListener, Listener {
                 // switching to the buffering state
                 onBuffering();
                 break;
-            case ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE:
             case ERROR_CODE_IO_BAD_HTTP_STATUS:
+                // HTTP 403 commonly means a cached stream URL expired or its bound client IP
+                // changed (e.g. Wi-Fi <-> mobile data). Evict the stale StreamInfo once and
+                // reload so ExtractorHelper fetches a fresh URL instead of failing playback.
+                if (Http403RecoveryHelper.isHttp403Error(error) && playQueue != null) {
+                    final PlayQueueItem failedItem = playQueue.getItem();
+                    if (failedItem != null
+                            && http403RecoveryTracker.tryClaimRecovery(failedItem.getUrl())) {
+                        InfoCache.getInstance().removeInfo(
+                                failedItem.getServiceId(),
+                                failedItem.getUrl(),
+                                InfoCache.Type.STREAM);
+                        isCatchableException = true;
+                        setRecovery();
+                        reloadPlayQueueManager();
+                        onBuffering();
+                        break;
+                    }
+                }
+                if (!exoPlayerIsNull() && playQueue != null) {
+                    playQueue.error();
+                }
+                break;
+            case ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE:
             case ERROR_CODE_IO_FILE_NOT_FOUND:
             case ERROR_CODE_IO_NO_PERMISSION:
             case ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED:

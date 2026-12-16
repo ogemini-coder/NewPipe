@@ -427,8 +427,11 @@ public class MediaSourceManager {
                                 MediaItemTag.from(source.getMediaItem())
                                         .map(tag -> {
                                             final int serviceId = streamInfo.getServiceId();
-                                            final long expiration = System.currentTimeMillis()
-                                                    + getCacheExpirationMillis(serviceId);
+                                            final long expiration = Http403RecoveryHelper
+                                                    .computeStreamExpirationMillis(
+                                                            streamInfo,
+                                                            System.currentTimeMillis(),
+                                                            getCacheExpirationMillis(serviceId));
                                             return new LoadedMediaSource(source, tag, stream,
                                                     expiration);
                                         })
