@@ -110,7 +110,7 @@ class ErrorInfo private constructor(
         @StringRes message: Int
     ) :
         this(
-            stackTraces, userAction, request, serviceId, ErrorMessage(message),
+            truncateStackTraces(stackTraces), userAction, request, serviceId, ErrorMessage(message),
             true, false, null, null
         )
 
@@ -164,14 +164,73 @@ class ErrorInfo private constructor(
 
         const val YOUTUBE_IP_BAN_FAQ_URL = "https://newpipe.net/FAQ/#ip-banned-youtube"
 
+        // Android's Binder transaction buffer is capped at 1 MB across all active IPC calls,
+        // and Parcel serializes String as UTF-16 (2 bytes/char). Keep ErrorInfo parcels well
+        // below that ceiling so launching ErrorActivity never crashes with TransactionTooLargeException.
+        const val MAX_STACK_TRACE_CHARS = 32_768
+        const val MAX_TOTAL_STACK_TRACES_CHARS = 131_072
+        private const val MIN_TRUNCATED_TRACE_CHARS = 64
+
         private fun getServiceName(serviceId: Int?) = // not using getNameOfServiceById since we want to accept a nullable serviceId and we
             // want to default to SERVICE_NONE
             ServiceList.all().firstOrNull { it.serviceId == serviceId }?.serviceInfo?.name
                 ?: SERVICE_NONE
 
-        fun throwableToStringList(throwable: Throwable) = arrayOf(throwable.stackTraceToString())
+        fun truncateStackTrace(
+            trace: String,
+            maxChars: Int = MAX_STACK_TRACE_CHARS
+        ): String {
+            if (maxChars <= 0) {
+                return ""
+            }
+            if (trace.length <= maxChars) {
+                return trace
+            }
+            if (maxChars < MIN_TRUNCATED_TRACE_CHARS) {
+                return trace.take(maxChars)
+            }
+            val markerReserve = 48
+            val available = (maxChars - markerReserve).coerceAtLeast(0)
+            val headLen = available / 2
+            val tailLen = available - headLen
+            val omitted = trace.length - headLen - tailLen
+            val marker = "\n... [truncated $omitted chars] ...\n"
+            val result = trace.substring(0, headLen) + marker + trace.substring(trace.length - tailLen)
+            return if (result.length <= maxChars) result else result.take(maxChars)
+        }
 
-        fun throwableListToStringList(throwableList: List<Throwable>) = throwableList.map { it.stackTraceToString() }.toTypedArray()
+        fun truncateStackTraces(
+            stackTraces: Array<String>,
+            maxSingleChars: Int = MAX_STACK_TRACE_CHARS,
+            maxTotalChars: Int = MAX_TOTAL_STACK_TRACES_CHARS
+        ): Array<String> {
+            if (stackTraces.isEmpty()) {
+                return stackTraces
+            }
+            val result = ArrayList<String>(stackTraces.size)
+            var remainingBudget = maxTotalChars
+            for (index in stackTraces.indices) {
+                val trace = stackTraces[index]
+                if (remainingBudget <= 0 ||
+                    (trace.length > remainingBudget && remainingBudget < MIN_TRUNCATED_TRACE_CHARS)
+                ) {
+                    val omittedCount = stackTraces.size - index
+                    result.add("$omittedCount additional stack trace(s) omitted due to size limit")
+                    break
+                }
+                val limit = minOf(maxSingleChars, remainingBudget)
+                val truncated = truncateStackTrace(trace, limit)
+                result.add(truncated)
+                remainingBudget -= truncated.length
+            }
+            return result.toTypedArray()
+        }
+
+        fun throwableToStringList(throwable: Throwable) =
+            arrayOf(truncateStackTrace(throwable.stackTraceToString()))
+
+        fun throwableListToStringList(throwableList: List<Throwable>) =
+            truncateStackTraces(throwableList.map { it.stackTraceToString() }.toTypedArray())
 
         fun getMessage(
             throwable: Throwable?,
