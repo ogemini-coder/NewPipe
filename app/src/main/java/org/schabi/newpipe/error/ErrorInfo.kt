@@ -226,11 +226,9 @@ class ErrorInfo private constructor(
             return result.toTypedArray()
         }
 
-        fun throwableToStringList(throwable: Throwable) =
-            arrayOf(truncateStackTrace(throwable.stackTraceToString()))
+        fun throwableToStringList(throwable: Throwable) = arrayOf(truncateStackTrace(throwable.stackTraceToString()))
 
-        fun throwableListToStringList(throwableList: List<Throwable>) =
-            truncateStackTraces(throwableList.map { it.stackTraceToString() }.toTypedArray())
+        fun throwableListToStringList(throwableList: List<Throwable>) = truncateStackTraces(throwableList.map { it.stackTraceToString() }.toTypedArray())
 
         fun getMessage(
             throwable: Throwable?,
